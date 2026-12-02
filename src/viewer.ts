@@ -71,6 +71,7 @@ import {
   observeWatchable,
   TrackableValue,
 } from "#src/trackable_value.js";
+import { ActionCommand } from "#src/ui/command.js";
 import { CommandCatalog } from "#src/ui/command_catalog.js";
 import { CommandRegistry } from "#src/ui/command_registry.js";
 import { LayerListPanelState } from "#src/ui/layer_list_panel.js";
@@ -922,6 +923,16 @@ export class Viewer extends RefCounted implements ViewerState {
     );
     this.bindAction("toggle-show-slices", () =>
       this.showPerspectiveSliceViews.toggle(),
+    );
+    // Handled by each `DataPanelLayoutContainer`, since the setting is per layer group viewer.
+    this.registerDisposer(
+      this.commandRegistry.register(
+        new ActionCommand(
+          "toggle-sync-orientations",
+          "Toggle Sync 2D/3D",
+          "Keep the cross-section orientation in sync with the 3D projection orientation.",
+        ),
+      ),
     );
     this.bindAction("toggle-show-statistics", () => this.showStatistics());
 

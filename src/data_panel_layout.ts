@@ -35,6 +35,7 @@ import {
   LinkedZoomState,
   NavigationState,
   OrientationState,
+  OrientationSync,
 } from "#src/navigation_state.js";
 import { PerspectivePanel } from "#src/perspective_view/panel.js";
 import type { RenderedDataPanel } from "#src/rendered_data_panel.js";
@@ -253,22 +254,43 @@ function addDisplayDimensionsWidget(
   );
 }
 
-function addShowSliceViewsCheckbox(
+function addPerspectivePanelCheckboxes(
   layout: DataDisplayLayout,
   panel: PerspectivePanel,
 ) {
   addPanelControl(layout, panel, (context) => {
-    const checkbox = context.registerDisposer(
-      new TrackableBooleanCheckbox(panel.viewer.showSliceViews),
+    const container = document.createElement("div");
+    container.className = "perspective-panel-checkboxes neuroglancer-noselect";
+    const addCheckbox = (
+      className: string,
+      text: string,
+      title: string,
+      value: WatchableValueInterface<boolean>,
+    ) => {
+      const checkbox = context.registerDisposer(
+        new TrackableBooleanCheckbox(value),
+      );
+      checkbox.element.className = `${className} neuroglancer-noselect`;
+      const label = document.createElement("label");
+      label.className = `${className} neuroglancer-noselect`;
+      label.title = title;
+      label.appendChild(document.createTextNode(text));
+      label.appendChild(checkbox.element);
+      container.appendChild(label);
+    };
+    addCheckbox(
+      "perspective-panel-sync-orientations",
+      "Sync 2D/3D",
+      "Keep the cross-section orientation in sync with the 3-D projection orientation.",
+      layout.container.specification.syncOrientations,
     );
-    checkbox.element.className =
-      "perspective-panel-show-slice-views neuroglancer-noselect";
-    const label = document.createElement("label");
-    label.className =
-      "perspective-panel-show-slice-views neuroglancer-noselect";
-    label.appendChild(document.createTextNode("Sections"));
-    label.appendChild(checkbox.element);
-    return label;
+    addCheckbox(
+      "perspective-panel-show-slice-views",
+      "Sections",
+      "Show cross sections in the 3-D view.",
+      panel.viewer.showSliceViews,
+    );
+    return container;
   });
 }
 
@@ -453,7 +475,7 @@ export class FourPanelLayout extends RefCounted {
                 for (const sliceView of sliceViews.values()) {
                   panel.sliceViews.set(sliceView.addRef(), false);
                 }
-                addShowSliceViewsCheckbox(this, panel);
+                addPerspectivePanelCheckboxes(this, panel);
                 addDisplayDimensionsWidget(this, panel);
                 addUnconditionalSliceViews(viewer, panel, crossSections);
                 registerRelatedLayouts(this, panel, ["3d", "4panel-alt"]);
@@ -564,7 +586,7 @@ export class FourPanelAltLayout extends RefCounted {
                 for (const sliceView of sliceViews.values()) {
                   panel.sliceViews.set(sliceView.addRef(), false);
                 }
-                addShowSliceViewsCheckbox(this, panel);
+                addPerspectivePanelCheckboxes(this, panel);
                 addDisplayDimensionsWidget(this, panel);
                 addUnconditionalSliceViews(viewer, panel, crossSections);
                 registerRelatedLayouts(this, panel, ["3d", "4panel"]);
@@ -622,7 +644,7 @@ export class SliceViewPerspectiveTwoPanelLayout extends RefCounted {
             new PerspectivePanel(display, element, perspectiveViewerState),
           );
           panel.sliceViews.set(sliceView.addRef(), false);
-          addShowSliceViewsCheckbox(this, panel);
+          addPerspectivePanelCheckboxes(this, panel);
           addUnconditionalSliceViews(viewer, panel, crossSections);
           addDisplayDimensionsWidget(this, panel);
           registerRelatedLayouts(this, panel, ["3d", "4panel-alt"]);
@@ -893,6 +915,7 @@ export class DataPanelLayoutSpecification
   type: TrackableValue<string>;
   crossSections: CrossSectionSpecificationMap;
   orthographicProjection = new TrackableBoolean(false);
+  syncOrientations = new TrackableBoolean(false);
 
   constructor(
     parentNavigationState: Owned<NavigationState>,
@@ -906,18 +929,21 @@ export class DataPanelLayoutSpecification
     );
     this.crossSections.changed.add(this.changed.dispatch);
     this.orthographicProjection.changed.add(this.changed.dispatch);
+    this.syncOrientations.changed.add(this.changed.dispatch);
     this.registerDisposer(parentNavigationState);
   }
 
   reset() {
     this.crossSections.clear();
     this.orthographicProjection.reset();
+    this.syncOrientations.reset();
     this.type.reset();
   }
 
   restoreState(obj: any) {
     this.crossSections.clear();
     this.orthographicProjection.reset();
+    this.syncOrientations.reset();
     if (typeof obj === "string") {
       this.type.restoreState(obj);
     } else {
@@ -925,6 +951,9 @@ export class DataPanelLayoutSpecification
       verifyObjectProperty(obj, "type", (x) => this.type.restoreState(x));
       verifyObjectProperty(obj, "orthographicProjection", (x) =>
         this.orthographicProjection.restoreState(x),
+      );
+      verifyObjectProperty(obj, "syncOrientations", (x) =>
+        this.syncOrientations.restoreState(x),
       );
       verifyObjectProperty(
         obj,
@@ -935,15 +964,22 @@ export class DataPanelLayoutSpecification
   }
 
   toJSON() {
-    const { type, crossSections, orthographicProjection } = this;
+    const { type, crossSections, orthographicProjection, syncOrientations } =
+      this;
     const orthographicProjectionJson = orthographicProjection.toJSON();
-    if (crossSections.size === 0 && orthographicProjectionJson === undefined) {
+    const syncOrientationsJson = syncOrientations.toJSON();
+    if (
+      crossSections.size === 0 &&
+      orthographicProjectionJson === undefined &&
+      syncOrientationsJson === undefined
+    ) {
       return type.value;
     }
     return {
       type: type.value,
       crossSections: crossSections.toJSON(),
       orthographicProjection: orthographicProjectionJson,
+      syncOrientations: syncOrientationsJson,
     };
   }
 }
@@ -980,6 +1016,16 @@ export class DataPanelLayoutContainer extends RefCounted {
 
     registerActionListener(this.element, "toggle-orthographic-projection", () =>
       this.specification.orthographicProjection.toggle(),
+    );
+    registerActionListener(this.element, "toggle-sync-orientations", () =>
+      this.specification.syncOrientations.toggle(),
+    );
+    this.registerDisposer(
+      new OrientationSync(
+        viewer.perspectiveNavigationState.pose.orientation,
+        viewer.navigationState.pose.orientation,
+        this.specification.syncOrientations,
+      ),
     );
 
     // Ensure the layout is updated before drawing begins to avoid flicker.

@@ -130,3 +130,62 @@ describe("showPanelControls", () => {
     expect(viewer.state.toJSON().layout).toBe("xy");
   });
 });
+
+describe("syncOrientations", () => {
+  const ROTATED = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
+  const OTHER = [Math.SQRT1_2, 0, 0, Math.SQRT1_2];
+
+  function expectOrientation(actual: unknown, expected: number[]) {
+    expect(actual).toHaveLength(4);
+    for (let i = 0; i < 4; ++i) {
+      expect((actual as number[])[i]).toBeCloseTo(expected[i], 5);
+    }
+  }
+
+  it("toggles the setting from the 3d panel checkbox", async () => {
+    const viewer = makeViewer();
+    let checkbox: HTMLInputElement | null = null;
+    await vi.waitFor(() => {
+      checkbox = viewer.element.querySelector(
+        "input.perspective-panel-sync-orientations",
+      );
+      expect(checkbox).not.toBeNull();
+    });
+    expect(checkbox!.checked).toBe(false);
+    checkbox!.click();
+    expect(viewer.state.toJSON().layout.syncOrientations).toBe(true);
+    checkbox!.click();
+    // With no other options set, the layout is saved as just its name.
+    expect(typeof viewer.state.toJSON().layout).toBe("string");
+  });
+
+  it("copies the projection orientation when enabled, then keeps both in sync", async () => {
+    const viewer = makeViewer();
+    viewer.state.restoreState({ projectionOrientation: ROTATED });
+    expect(viewer.state.toJSON().crossSectionOrientation).toBeUndefined();
+
+    viewer.state.restoreState({
+      layout: { type: "4panel", syncOrientations: true },
+    });
+    expectOrientation(viewer.state.toJSON().crossSectionOrientation, ROTATED);
+
+    viewer.crossSectionOrientation.restoreState(OTHER);
+    await Promise.resolve();
+    expectOrientation(viewer.state.toJSON().projectionOrientation, OTHER);
+  });
+
+  it("keeps the orientations of a restored state that disables syncing", async () => {
+    const viewer = makeViewer();
+    viewer.state.restoreState({
+      layout: { type: "4panel", syncOrientations: true },
+    });
+    viewer.state.restoreState({
+      layout: "4panel",
+      crossSectionOrientation: OTHER,
+      projectionOrientation: ROTATED,
+    });
+    const state = viewer.state.toJSON();
+    expectOrientation(state.crossSectionOrientation, OTHER);
+    expectOrientation(state.projectionOrientation, ROTATED);
+  });
+});

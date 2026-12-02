@@ -1806,6 +1806,9 @@ class DataPanelLayout(JsonObjectWrapper):
     orthographic_projection = orthographicProjection = wrapped_property(
         "orthographicProjection", optional(bool, False)
     )
+    sync_orientations = syncOrientations = wrapped_property(
+        "syncOrientations", optional(bool, False)
+    )
 
     def __init__(self, json_data=None, _readonly=False, **kwargs):
         if isinstance(json_data, str):
@@ -1813,7 +1816,11 @@ class DataPanelLayout(JsonObjectWrapper):
         super().__init__(json_data, _readonly=_readonly, **kwargs)
 
     def to_json(self):
-        if len(self.cross_sections) == 0 and not self.orthographic_projection:
+        if (
+            len(self.cross_sections) == 0
+            and not self.orthographic_projection
+            and not self.sync_orientations
+        ):
             return self.type
         return super().to_json()
 

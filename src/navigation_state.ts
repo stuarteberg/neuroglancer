@@ -1119,6 +1119,50 @@ export class LinkedOrientationState extends LinkedBase<OrientationState> {
   });
 }
 
+/**
+ * Keeps two orientations in lock step while `enabled` is true.  When `enabled` becomes true,
+ * `source` is copied to `target`; thereafter a change to either is copied to the other.
+ *
+ * Copying a change is deferred to a microtask, so that a state restore that sets both orientations
+ * and then disables `enabled` (as restoring viewer JSON state does) keeps both orientations.  If
+ * both change before the microtask runs, the one that changed last is copied to the other.
+ */
+export class OrientationSync extends RefCounted {
+  constructor(
+    public source: Borrowed<OrientationState>,
+    public target: Borrowed<OrientationState>,
+    public enabled: WatchableValueInterface<boolean>,
+  ) {
+    super();
+    let updating = false;
+    let lastChanged: OrientationState | undefined;
+    const copy = (from: OrientationState) => {
+      if (this.wasDisposed || !enabled.value) return;
+      updating = true;
+      try {
+        (from === source ? target : source).assign(from);
+      } finally {
+        updating = false;
+      }
+    };
+    const handleChange = (from: OrientationState) => {
+      if (updating || !enabled.value) return;
+      if (lastChanged === undefined) {
+        queueMicrotask(() => {
+          const changed = lastChanged!;
+          lastChanged = undefined;
+          copy(changed);
+        });
+      }
+      lastChanged = from;
+    };
+    this.registerDisposer(source.changed.add(() => handleChange(source)));
+    this.registerDisposer(target.changed.add(() => handleChange(target)));
+    this.registerDisposer(enabled.changed.add(() => copy(source)));
+    copy(source);
+  }
+}
+
 export interface RelativeDisplayScales {
   /**
    * Array of length `coordinateSpace.rank` specifying scale factors on top of (will be multiply by)

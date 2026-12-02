@@ -238,6 +238,16 @@ definitions:
           Indicates whether the :ref:`projection views<projection-view>`, if
           present, uses orthographic rather than perspective projection.
         default: false
+      syncOrientations:
+        type: boolean
+        title: |
+          Indicates whether the cross-section orientation is kept in sync with
+          the 3-D projection orientation.
+        description: |
+          When enabled, the cross-section orientation is first set to the
+          projection orientation, and thereafter rotating either the
+          cross-section or projection views rotates both.
+        default: false
     required:
       - "type"
   LayerGroupViewer:
