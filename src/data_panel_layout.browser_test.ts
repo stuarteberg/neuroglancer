@@ -189,3 +189,50 @@ describe("syncOrientations", () => {
     expectOrientation(state.projectionOrientation, ROTATED);
   });
 });
+
+describe("per-layout showSlices", () => {
+  async function getSectionsCheckbox(viewer: ReturnType<typeof makeViewer>) {
+    let checkbox: HTMLInputElement | null = null;
+    await vi.waitFor(() => {
+      checkbox = viewer.element.querySelector(
+        "input.perspective-panel-show-slice-views",
+      );
+      expect(checkbox).not.toBeNull();
+    });
+    return checkbox!;
+  }
+
+  it("defaults to the top-level showSlices", async () => {
+    const viewer = makeViewer();
+    const checkbox = await getSectionsCheckbox(viewer);
+    expect(checkbox.checked).toBe(true);
+    viewer.state.restoreState({ showSlices: false });
+    expect(checkbox.checked).toBe(false);
+    expect(typeof viewer.state.toJSON().layout).toBe("string");
+  });
+
+  it("sets an override on the layout from the 3d panel checkbox", async () => {
+    const viewer = makeViewer();
+    const checkbox = await getSectionsCheckbox(viewer);
+    checkbox.click();
+    const state = viewer.state.toJSON();
+    expect(state.layout.showSlices).toBe(false);
+    expect(state.showSlices).toBeUndefined();
+
+    // The override takes precedence over the top-level default.
+    viewer.showPerspectiveSliceViews.value = false;
+    viewer.showPerspectiveSliceViews.value = true;
+    expect(checkbox.checked).toBe(false);
+  });
+
+  it("toggles the layout override, not the default, from a panel action", async () => {
+    const viewer = makeViewer();
+    const checkbox = await getSectionsCheckbox(viewer);
+    new ActionCommand("toggle-show-slices", "Toggle Slices in 3D").invoke({
+      dispatchTarget: checkbox,
+    });
+    expect(checkbox.checked).toBe(false);
+    expect(viewer.showPerspectiveSliceViews.value).toBe(true);
+    expect(viewer.state.toJSON().layout.showSlices).toBe(false);
+  });
+});

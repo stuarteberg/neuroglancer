@@ -64,6 +64,7 @@ import { quat } from "#src/util/geom.js";
 import {
   verifyObject,
   verifyObjectProperty,
+  verifyOptionalBoolean,
   verifyPositiveInt,
 } from "#src/util/json.js";
 import { NullarySignal } from "#src/util/signal.js";
@@ -413,7 +414,7 @@ export class FourPanelLayout extends RefCounted {
 
     const perspectiveViewerState = {
       ...getCommonPerspectiveViewerState(container),
-      showSliceViews: viewer.showPerspectiveSliceViews,
+      showSliceViews: container.showSliceViews,
     };
 
     const sliceViewerState = {
@@ -516,7 +517,7 @@ export class FourPanelAltLayout extends RefCounted {
 
     const perspectiveViewerState = {
       ...getCommonPerspectiveViewerState(container),
-      showSliceViews: viewer.showPerspectiveSliceViews,
+      showSliceViews: container.showSliceViews,
     };
 
     const sliceViewerState = {
@@ -621,7 +622,7 @@ export class SliceViewPerspectiveTwoPanelLayout extends RefCounted {
 
     const perspectiveViewerState = {
       ...getCommonPerspectiveViewerState(container),
-      showSliceViews: viewer.showPerspectiveSliceViews,
+      showSliceViews: container.showSliceViews,
     };
 
     const sliceViewerState = {
@@ -916,6 +917,11 @@ export class DataPanelLayoutSpecification
   crossSections: CrossSectionSpecificationMap;
   orthographicProjection = new TrackableBoolean(false);
   syncOrientations = new TrackableBoolean(false);
+  // Overrides `ViewerUIState.showPerspectiveSliceViews` for this layout, if defined.
+  showSlices = new TrackableValue<boolean | undefined>(
+    undefined,
+    verifyOptionalBoolean,
+  );
 
   constructor(
     parentNavigationState: Owned<NavigationState>,
@@ -930,6 +936,7 @@ export class DataPanelLayoutSpecification
     this.crossSections.changed.add(this.changed.dispatch);
     this.orthographicProjection.changed.add(this.changed.dispatch);
     this.syncOrientations.changed.add(this.changed.dispatch);
+    this.showSlices.changed.add(this.changed.dispatch);
     this.registerDisposer(parentNavigationState);
   }
 
@@ -937,6 +944,7 @@ export class DataPanelLayoutSpecification
     this.crossSections.clear();
     this.orthographicProjection.reset();
     this.syncOrientations.reset();
+    this.showSlices.reset();
     this.type.reset();
   }
 
@@ -944,6 +952,7 @@ export class DataPanelLayoutSpecification
     this.crossSections.clear();
     this.orthographicProjection.reset();
     this.syncOrientations.reset();
+    this.showSlices.reset();
     if (typeof obj === "string") {
       this.type.restoreState(obj);
     } else {
@@ -955,6 +964,9 @@ export class DataPanelLayoutSpecification
       verifyObjectProperty(obj, "syncOrientations", (x) =>
         this.syncOrientations.restoreState(x),
       );
+      verifyObjectProperty(obj, "showSlices", (x) =>
+        this.showSlices.restoreState(x),
+      );
       verifyObjectProperty(
         obj,
         "crossSections",
@@ -964,14 +976,21 @@ export class DataPanelLayoutSpecification
   }
 
   toJSON() {
-    const { type, crossSections, orthographicProjection, syncOrientations } =
-      this;
+    const {
+      type,
+      crossSections,
+      orthographicProjection,
+      syncOrientations,
+      showSlices,
+    } = this;
     const orthographicProjectionJson = orthographicProjection.toJSON();
     const syncOrientationsJson = syncOrientations.toJSON();
+    const showSlicesJson = showSlices.toJSON();
     if (
       crossSections.size === 0 &&
       orthographicProjectionJson === undefined &&
-      syncOrientationsJson === undefined
+      syncOrientationsJson === undefined &&
+      showSlicesJson === undefined
     ) {
       return type.value;
     }
@@ -980,13 +999,38 @@ export class DataPanelLayoutSpecification
       crossSections: crossSections.toJSON(),
       orthographicProjection: orthographicProjectionJson,
       syncOrientations: syncOrientationsJson,
+      showSlices: showSlicesJson,
     };
+  }
+}
+
+// The value of `override`, or of `defaultValue` if `override` is undefined.  Setting the value sets
+// `override`.
+class WatchableValueWithDefault<T>
+  extends RefCounted
+  implements WatchableValueInterface<T>
+{
+  changed = new NullarySignal();
+  constructor(
+    private override: WatchableValueInterface<T | undefined>,
+    private defaultValue: WatchableValueInterface<T>,
+  ) {
+    super();
+    this.registerDisposer(override.changed.add(this.changed.dispatch));
+    this.registerDisposer(defaultValue.changed.add(this.changed.dispatch));
+  }
+  get value() {
+    return this.override.value ?? this.defaultValue.value;
+  }
+  set value(value: T) {
+    this.override.value = value;
   }
 }
 
 export class DataPanelLayoutContainer extends RefCounted {
   element = document.createElement("div");
   specification: Owned<DataPanelLayoutSpecification>;
+  showSliceViews: WatchableValueWithDefault<boolean>;
 
   private layout: DataDisplayLayout | undefined;
 
@@ -1014,6 +1058,17 @@ export class DataPanelLayoutContainer extends RefCounted {
     );
     this.specification.type.changed.add(scheduleUpdateLayout);
 
+    this.showSliceViews = this.registerDisposer(
+      new WatchableValueWithDefault(
+        this.specification.showSlices,
+        viewer.showPerspectiveSliceViews,
+      ),
+    );
+    // Stops propagation so that the viewer-wide default is not also toggled.
+    registerActionListener(this.element, "toggle-show-slices", (event) => {
+      this.showSliceViews.value = !this.showSliceViews.value;
+      event.stopPropagation();
+    });
     registerActionListener(this.element, "toggle-orthographic-projection", () =>
       this.specification.orthographicProjection.toggle(),
     );

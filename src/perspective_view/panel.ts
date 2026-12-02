@@ -87,7 +87,7 @@ export interface PerspectiveViewerState extends RenderedDataViewerState {
   wireFrame: WatchableValueInterface<boolean>;
   enableAdaptiveDownsampling: WatchableValueInterface<boolean>;
   orthographicProjection: TrackableBoolean;
-  showSliceViews: TrackableBoolean;
+  showSliceViews: WatchableValueInterface<boolean>;
   showScaleBar: TrackableBoolean;
   scaleBarOptions: TrackableValue<ScaleBarOptions>;
   crossSectionBackgroundColor: TrackableRGB;

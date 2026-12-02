@@ -57,6 +57,9 @@ properties:
     type: boolean
     title: "Indicates whether to show cross sections in the 3-d view of `~DataPanelLayoutType.4panel` and `~DataPanelLayoutType.4panel-alt` layouts."
     default: true
+    description: |
+      This is the default for layouts that do not specify
+      `DataPanelLayout.showSlices`.
   hideCrossSectionBackground3D:
     type: boolean
     title: "Indicates whether to hide the background of cross-section views in the 3-d view of `~DataPanelLayoutType.4panel` and `~DataPanelLayoutType.4panel-alt` layouts."
@@ -248,6 +251,13 @@ definitions:
           projection orientation, and thereafter rotating either the
           cross-section or projection views rotates both.
         default: false
+      showSlices:
+        type: boolean
+        title: |
+          Indicates whether to show cross sections in the 3-d view of this
+          layout.
+        description: |
+          If not specified, `ViewerState.showSlices` is used.
     required:
       - "type"
   LayerGroupViewer:
