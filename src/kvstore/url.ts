@@ -169,12 +169,13 @@ export function resolveRelativePath(basePath: string, relativePath: string) {
     }
     if (component === "..") {
       const prevSlash = basePath.lastIndexOf("/");
-      if (prevSlash <= 0) {
+      if (basePath === "" || prevSlash === 0) {
         throw new Error(
           `Invalid relative path ${JSON.stringify(relativePath)} from base path ${JSON.stringify(origBasePath)}`,
         );
       }
-      basePath = basePath.substring(0, prevSlash);
+      // If there is no slash, the parent is the root.
+      basePath = prevSlash === -1 ? "" : basePath.substring(0, prevSlash);
       continue;
     }
     if (basePath !== "") {
